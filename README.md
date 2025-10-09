@@ -1,1 +1,1 @@
-Microcontroladores, repositorio
+** Repositorio para la asignatura de microcontroladores **
