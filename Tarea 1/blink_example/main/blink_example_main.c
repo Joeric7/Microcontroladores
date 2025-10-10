@@ -1,104 +1,77 @@
-/* Blink Example
-
-   This example code is in the Public Domain (or CC0 licensed, at your option.)
-
-   Unless required by applicable law or agreed to in writing, this
-   software is distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR
-   CONDITIONS OF ANY KIND, either express or implied.
-*/
 #include <stdio.h>
-#include "freertos/FreeRTOS.h"
-#include "freertos/task.h"
 #include "driver/gpio.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/projdefs.h"
+#include "freertos/task.h"
 #include "esp_log.h"
-#include "led_strip.h"
-#include "sdkconfig.h"
+#include "freertos/timers.h"
 
-static const char *TAG = "example";
+#define led1 2
 
-/* Use project configuration menu (idf.py menuconfig) to choose the GPIO to blink,
-   or you can edit the following line and set a number here.
-*/
-#define BLINK_GPIO CONFIG_BLINK_GPIO
+uint8_t led_level = 0;
+static const char *TAG = "Main";
+uint8_t count = 0;
 
-static uint8_t s_led_state = 0;
+TimerHandle_t xTimers;
+int interval = 500;
+int timerId = 1;
 
-#ifdef CONFIG_BLINK_LED_STRIP
+esp_err_t init_led(void);
+esp_err_t blink_led(void);
+esp_err_t set_timer(void);
 
-static led_strip_handle_t led_strip;
-
-static void blink_led(void)
+void vTimerCallback(TimerHandle_t pxTimer)
 {
-    /* If the addressable LED is enabled */
-    if (s_led_state) {
-        /* Set the LED pixel using RGB from 0 (0%) to 255 (100%) for each color */
-        led_strip_set_pixel(led_strip, 0, 16, 16, 16);
-        /* Refresh the strip to send data */
-        led_strip_refresh(led_strip);
-    } else {
-        /* Set all LED off to clear all pixels */
-        led_strip_clear(led_strip);
-    }
+	ESP_LOGI(TAG, "Event was called from timer");
+	blink_led();
 }
-
-static void configure_led(void)
-{
-    ESP_LOGI(TAG, "Example configured to blink addressable LED!");
-    /* LED strip initialization with the GPIO and pixels number*/
-    led_strip_config_t strip_config = {
-        .strip_gpio_num = BLINK_GPIO,
-        .max_leds = 1, // at least one LED on board
-    };
-#if CONFIG_BLINK_LED_STRIP_BACKEND_RMT
-    led_strip_rmt_config_t rmt_config = {
-        .resolution_hz = 10 * 1000 * 1000, // 10MHz
-        .flags.with_dma = false,
-    };
-    ESP_ERROR_CHECK(led_strip_new_rmt_device(&strip_config, &rmt_config, &led_strip));
-#elif CONFIG_BLINK_LED_STRIP_BACKEND_SPI
-    led_strip_spi_config_t spi_config = {
-        .spi_bus = SPI2_HOST,
-        .flags.with_dma = true,
-    };
-    ESP_ERROR_CHECK(led_strip_new_spi_device(&strip_config, &spi_config, &led_strip));
-#else
-#error "unsupported LED strip backend"
-#endif
-    /* Set all LED off to clear all pixels */
-    led_strip_clear(led_strip);
-}
-
-#elif CONFIG_BLINK_LED_GPIO
-
-static void blink_led(void)
-{
-    /* Set the GPIO level according to the state (LOW or HIGH)*/
-    gpio_set_level(BLINK_GPIO, s_led_state);
-}
-
-static void configure_led(void)
-{
-    ESP_LOGI(TAG, "Example configured to blink GPIO LED!");
-    gpio_reset_pin(BLINK_GPIO);
-    /* Set the GPIO as a push/pull output */
-    gpio_set_direction(BLINK_GPIO, GPIO_MODE_OUTPUT);
-}
-
-#else
-#error "unsupported LED type"
-#endif
-
 void app_main(void)
 {
+    init_led();
 
-    /* Configure the peripheral according to the LED type */
-    configure_led();
+        init_led();
+        set_timer();
+        
+        }
+        
+esp_err_t blink_led(void)
+{
+    led_level = !led_level;
+    gpio_set_level(led1, led_level);
+    return ESP_OK;
+}
 
-    while (1) {
-        ESP_LOGI(TAG, "Turning the LED %s!", s_led_state == true ? "ON" : "OFF");
-        blink_led();
-        /* Toggle the LED state */
-        s_led_state = !s_led_state;
-        vTaskDelay(CONFIG_BLINK_PERIOD / portTICK_PERIOD_MS);
-    }
+esp_err_t init_led(void)
+{
+    gpio_reset_pin(led1);
+    gpio_set_direction(led1, GPIO_MODE_OUTPUT);
+    return ESP_OK;
+}
+
+
+esp_err_t set_timer(void){
+		ESP_LOGI(TAG, "Timer init configuration");
+		xTimers = xTimerCreate(    "Timer",             // Just a text name, not used by the kernel.
+                                          ( pdMS_TO_TICKS(interval) ), // The timer period in ticks.
+                                          pdTRUE,              // The timers will auto-reload themselves when they expire.
+                                          ( void * )timerId,        // Assign each timer a unique id equal to its array index.
+                                          vTimerCallback       // Each timer calls the same callback when it expires.
+                                      );
+ 
+          if( xTimers == NULL )
+          { 
+              // The timer was not created.
+              ESP_LOGE(TAG, "The timer was not created.");
+          }
+          else
+          {
+              
+              if( xTimerStart( xTimers, 0 ) != pdPASS )
+              {
+                  // The timer could not be set into the Active state.
+                  ESP_LOGE(TAG, "The timer could not be set into the active state");
+              }
+          }
+	
+	 return ESP_OK;
 }
